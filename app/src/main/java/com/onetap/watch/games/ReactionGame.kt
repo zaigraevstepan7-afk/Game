@@ -21,12 +21,14 @@ class ReactionGame(context: Context) : GameView(context, Games.REACTION) {
     override val instructions = "Tap when the\npointer hits\nthe target"
 
     private var pointerDeg = 0f
-    private var sweepSpeed = 0f          // degrees / second
+    private var sweepSpeed = 0f
     private var dir = 1f
     private var targetDeg = 0f
-    private var targetHalf = 0f          // half-width of the target arc, in degrees
+    private var targetHalf = 0f
     private var ringR = 0f
     private val ringRect = RectF()
+    private val trail = Trail(12)
+    private var hitFlash = 0f
 
     override fun onResize() {
         ringR = radius * 0.72f
@@ -38,72 +40,78 @@ class ReactionGame(context: Context) : GameView(context, Games.REACTION) {
         sweepSpeed = 150f
         dir = 1f
         targetHalf = 34f
+        hitFlash = 0f
+        trail.clear()
         placeTarget()
     }
 
     private fun placeTarget() {
-        // Keep the new target a sensible distance from the pointer.
         val offset = 80f + Math.random().toFloat() * 200f
         targetDeg = norm(pointerDeg + dir * offset)
     }
 
+    private fun pointAt(deg: Float, r: Float): FloatArray {
+        val rad = Math.toRadians(deg.toDouble())
+        return floatArrayOf(cx + (cos(rad) * r).toFloat(), cy + (sin(rad) * r).toFloat())
+    }
+
     override fun onTapPlaying() {
+        val tip = pointAt(pointerDeg, ringR)
         if (arcDist(pointerDeg, targetDeg) <= targetHalf) {
             score++
+            hitFlash = 1f
             Haptics.tick(context)
+            spawnBurst(tip[0], tip[1], accent, 14, radius * 2.0f)
             sweepSpeed = (sweepSpeed + 18f).coerceAtMost(520f)
             targetHalf = (targetHalf - 1.6f).coerceAtLeast(11f)
-            // Occasionally flip direction to keep the player honest.
             if (Math.random() < 0.35) dir = -dir
             placeTarget()
         } else {
+            spawnBurst(tip[0], tip[1], Palette.RED, 22, radius * 2.6f)
             gameOver()
         }
     }
 
     override fun update(dt: Float) {
         pointerDeg = norm(pointerDeg + dir * sweepSpeed * dt)
+        val tip = pointAt(pointerDeg, ringR)
+        trail.push(tip[0], tip[1])
+        if (hitFlash > 0f) hitFlash = (hitFlash - dt * 2.4f).coerceAtLeast(0f)
     }
 
     override fun drawGame(canvas: Canvas) {
-        // Base dial.
-        stroke.strokeWidth = radius * 0.05f
+        // Base dial track.
+        stroke.maskFilter = null
         stroke.color = Palette.BG_SOFT
+        stroke.strokeWidth = radius * 0.05f
         canvas.drawArc(ringRect, 0f, 360f, false, stroke)
 
-        // Target zone.
-        val glowCol = if (sweepSpeed > 380f) Palette.YELLOW else accent
-        stroke.color = glowCol
-        canvas.drawArc(ringRect, targetDeg - targetHalf, targetHalf * 2f, false, stroke)
+        // Glowing target zone — pulses, turns yellow when the sweep is fast.
+        val fast = sweepSpeed > 380f
+        val zoneCol = if (fast) Palette.YELLOW else accent
+        val pulse = radius * 0.05f * (1f + 0.18f * sin(time * 6f) + hitFlash * 0.6f)
+        glowStroke(canvas, zoneCol, pulse) {
+            canvas.drawArc(ringRect, targetDeg - targetHalf, targetHalf * 2f, false, it)
+        }
 
-        // Soft inner ring decoration.
+        // Faint inner decoration ring.
+        stroke.maskFilter = null
+        stroke.color = Color.argb(45, 255, 255, 255)
         stroke.strokeWidth = radius * 0.006f
-        stroke.color = Color.argb(40, 255, 255, 255)
-        canvas.drawCircle(cx, cy, ringR - radius * 0.06f, stroke)
+        canvas.drawCircle(cx, cy, ringR - radius * 0.07f, stroke)
 
-        // Pointer.
-        val rad = Math.toRadians(pointerDeg.toDouble())
-        val inner = ringR - radius * 0.12f
-        val outer = ringR + radius * 0.02f
-        stroke.strokeWidth = radius * 0.03f
-        stroke.color = Palette.TEXT
-        canvas.drawLine(
-            cx + (cos(rad) * inner).toFloat(),
-            cy + (sin(rad) * inner).toFloat(),
-            cx + (cos(rad) * outer).toFloat(),
-            cy + (sin(rad) * outer).toFloat(),
-            stroke
-        )
-        drawGlowDot(
-            canvas,
-            cx + (cos(rad) * ringR).toFloat(),
-            cy + (sin(rad) * ringR).toFloat(),
-            radius * 0.05f,
-            Palette.TEXT
-        )
+        // Pointer: glowing trail + line + tip.
+        drawTrail(canvas, trail, Palette.TEXT, radius * 0.04f)
+        val inner = pointAt(pointerDeg, ringR - radius * 0.13f)
+        val outer = pointAt(pointerDeg, ringR + radius * 0.02f)
+        glowStroke(canvas, Palette.TEXT, radius * 0.025f) {
+            canvas.drawLine(inner[0], inner[1], outer[0], outer[1], it)
+        }
+        val tip = pointAt(pointerDeg, ringR)
+        drawGlowDot(canvas, tip[0], tip[1], radius * 0.05f, Palette.TEXT)
 
-        // Centre core hint.
-        drawGlowDot(canvas, cx, cy, radius * 0.05f, glowCol)
+        // Centre core echoes the target colour.
+        drawGlowDot(canvas, cx, cy, radius * 0.055f, zoneCol)
     }
 
     private fun norm(deg: Float): Float {

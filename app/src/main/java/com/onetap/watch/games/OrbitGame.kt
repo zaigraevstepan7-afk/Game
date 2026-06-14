@@ -2,7 +2,7 @@ package com.onetap.watch.games
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
+import android.graphics.Path
 import com.onetap.watch.Games
 import com.onetap.watch.GameView
 import com.onetap.watch.Haptics
@@ -33,7 +33,8 @@ class OrbitGame(context: Context) : GameView(context, Games.ORBIT) {
     private var spawnInterval = 1.4f
     private var elapsed = 0f
 
-    private val dangerArc = 0.42f   // radians: how close to a landed spike is fatal
+    private val dangerArc = 0.42f
+    private val trail = Trail(16)
 
     override fun onResize() {
         ringR = radius * 0.60f
@@ -47,6 +48,7 @@ class OrbitGame(context: Context) : GameView(context, Games.ORBIT) {
         spawnInterval = 1.4f
         elapsed = 0f
         spikes.clear()
+        trail.clear()
     }
 
     override fun onTapPlaying() {
@@ -56,12 +58,11 @@ class OrbitGame(context: Context) : GameView(context, Games.ORBIT) {
 
     override fun update(dt: Float) {
         elapsed += dt
-        // Gentle difficulty ramp.
         angSpeed = 2.0f + elapsed * 0.06f
         spawnInterval = (1.4f - elapsed * 0.02f).coerceAtLeast(0.55f)
 
-        playerAngle += dir * angSpeed * dt
-        playerAngle = wrap(playerAngle)
+        playerAngle = wrap(playerAngle + dir * angSpeed * dt)
+        trail.push(cx + cos(playerAngle) * ringR, cy + sin(playerAngle) * ringR)
 
         spawnTimer += dt
         if (spawnTimer >= spawnInterval) {
@@ -74,72 +75,60 @@ class OrbitGame(context: Context) : GameView(context, Games.ORBIT) {
             val s = it.next()
             s.progress += s.speed * dt
             if (s.progress >= 1f) {
-                // Spike has reached the ring band — resolve hit or dodge.
                 if (angularDist(s.angle, playerAngle) < dangerArc) {
+                    spawnBurst(
+                        cx + cos(playerAngle) * ringR,
+                        cy + sin(playerAngle) * ringR,
+                        Palette.RED, 26, radius * 3.2f
+                    )
                     gameOver()
                     return
                 }
                 score++
                 Haptics.tick(context)
+                spawnBurst(cx + cos(s.angle) * ringR, cy + sin(s.angle) * ringR, accent, 10, radius * 1.6f)
                 it.remove()
             }
         }
     }
 
     private fun spawnSpike() {
-        // Bias spikes towards (but not exactly on) the player so the player has
-        // to actually react, while keeping every spike dodgeable.
         val ahead = playerAngle + dir * (0.9f + Math.random().toFloat() * 1.6f)
         val angle = wrap(ahead + (Math.random().toFloat() - 0.5f) * 1.2f)
         spikes.add(Spike(angle, 0f, 0.55f + elapsed * 0.01f))
     }
 
     override fun drawGame(canvas: Canvas) {
-        // Orbit ring.
-        stroke.color = Color.argb(60, Color.red(accent), Color.green(accent), Color.blue(accent))
-        stroke.strokeWidth = radius * 0.018f
-        canvas.drawCircle(cx, cy, ringR, stroke)
+        // Glowing orbit ring.
+        glowStroke(canvas, withAlpha(accent, 90), radius * 0.012f) {
+            canvas.drawCircle(cx, cy, ringR, it)
+        }
 
-        // Central planet.
-        drawGlowDot(canvas, cx, cy, radius * 0.10f, Palette.PURPLE)
+        // Central planet with a slow pulse.
+        val pulse = 1f + 0.06f * sin(time * 2.2f)
+        drawGlowDot(canvas, cx, cy, radius * 0.10f * pulse, Palette.PURPLE)
 
         // Spikes travelling inward from the rim.
         for (s in spikes) {
             val outerR = radius * 0.96f
             val tipR = outerR - (outerR - ringR) * s.progress
-            val baseR = tipR + radius * 0.10f
-            val near = s.progress > 0.75f
-            val col = if (near) Palette.RED else Palette.ORANGE
-            fill.color = col
+            val baseR = tipR + radius * 0.11f
+            val col = if (s.progress > 0.75f) Palette.RED else Palette.ORANGE
             val half = 0.16f
-            val ax = cx + cos(s.angle - half) * baseR
-            val ay = cy + sin(s.angle - half) * baseR
-            val bx = cx + cos(s.angle + half) * baseR
-            val by = cy + sin(s.angle + half) * baseR
-            val tx = cx + cos(s.angle) * tipR
-            val ty = cy + sin(s.angle) * tipR
-            val path = android.graphics.Path()
-            path.moveTo(ax, ay)
-            path.lineTo(tx, ty)
-            path.lineTo(bx, by)
-            path.close()
-            canvas.drawPath(path, fill)
+            val path = Path().apply {
+                moveTo(cx + cos(s.angle - half) * baseR, cy + sin(s.angle - half) * baseR)
+                lineTo(cx + cos(s.angle) * tipR, cy + sin(s.angle) * tipR)
+                lineTo(cx + cos(s.angle + half) * baseR, cy + sin(s.angle + half) * baseR)
+                close()
+            }
+            drawGlowPath(canvas, path, col, radius * 0.03f)
         }
 
-        // Player dot on the ring.
+        // Player trail + dot.
+        drawTrail(canvas, trail, accent, radius * 0.05f)
         val px = cx + cos(playerAngle) * ringR
         val py = cy + sin(playerAngle) * ringR
         drawGlowDot(canvas, px, py, radius * 0.065f, accent)
-
-        // Tiny direction arrow on the player to make the spin readable.
-        fill.color = Palette.BG
-        val lead = playerAngle + dir * 0.20f
-        canvas.drawCircle(
-            cx + cos(lead) * ringR,
-            cy + sin(lead) * ringR,
-            radius * 0.018f,
-            fill
-        )
     }
 
     private fun wrap(a: Float): Float {

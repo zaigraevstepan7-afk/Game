@@ -6,6 +6,7 @@ import android.graphics.Color
 import com.onetap.watch.Games
 import com.onetap.watch.GameView
 import com.onetap.watch.Haptics
+import com.onetap.watch.Palette
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -29,7 +30,8 @@ class StackGame(context: Context) : GameView(context, Games.STACK) {
     private var moveDir = 1f
     private var moveSpeed = 0f
     private var activeScreenY = 0f
-    private val perfectTol = 0.04f             // fraction of width counted as perfect
+    private val perfectTol = 0.04f
+    private var perfectFlash = 0f
 
     override fun onResize() {
         blockH = radius * 0.20f
@@ -40,15 +42,15 @@ class StackGame(context: Context) : GameView(context, Games.STACK) {
     override fun reset() {
         placed.clear()
         val w = radius * 0.9f
-        placed.add(Block(cx - w / 2f, w))   // base block, centred
+        placed.add(Block(cx - w / 2f, w))
         moveSpeed = radius * 1.7f
+        perfectFlash = 0f
         spawnActive()
     }
 
     private fun spawnActive() {
         val top = placed.last()
         activeWidth = top.width
-        // Enter from whichever side keeps it on screen, alternating for variety.
         if (placed.size % 2 == 0) {
             activeLeft = 0f
             moveDir = 1f
@@ -65,18 +67,24 @@ class StackGame(context: Context) : GameView(context, Games.STACK) {
         val overlap = newRight - newLeft
 
         if (overlap <= 0f) {
-            // Missed the tower entirely.
+            spawnBurst(activeLeft + activeWidth / 2f, activeScreenY + blockH / 2f, Palette.RED, 24, radius * 2.6f)
             gameOver()
             return
         }
 
         val perfect = abs(activeLeft - top.left) <= activeWidth * perfectTol
+        val color = hueFor(placed.size)
         if (perfect) {
-            // Snap to perfect: keep full width, grant a little extra feedback.
             placed.add(Block(top.left, top.width))
+            perfectFlash = 1f
+            spawnBurst(top.left + top.width / 2f, activeScreenY + blockH / 2f, color, 16, radius * 1.8f)
             Haptics.pop(context)
         } else {
             placed.add(Block(newLeft, overlap))
+            // Spark off whichever side got sliced.
+            val cutX = if (activeLeft < top.left) activeLeft + (top.left - activeLeft) / 2f
+            else activeLeft + activeWidth
+            spawnBurst(cutX, activeScreenY + blockH / 2f, color, 10, radius * 1.4f)
             Haptics.tick(context)
         }
 
@@ -94,34 +102,38 @@ class StackGame(context: Context) : GameView(context, Games.STACK) {
             activeLeft = vw - activeWidth
             moveDir = -1f
         }
+        if (perfectFlash > 0f) perfectFlash = (perfectFlash - dt * 2.2f).coerceAtLeast(0f)
     }
 
     override fun drawGame(canvas: Canvas) {
-        // The active block sits at a fixed screen row; placed blocks descend
-        // below it so the tower appears to grow as the camera rises.
         val activeLevel = placed.size
-
-        // Placed blocks.
         for (i in placed.indices) {
             val b = placed[i]
             val y = activeScreenY + (activeLevel - i) * blockH
-            if (y > vh + blockH) continue            // fully below screen
-            drawBlock(canvas, b.left, y, b.width, hueFor(i))
+            if (y > vh + blockH) continue
+            drawBlock(canvas, b.left, y, b.width, hueFor(i), glowEdge = false)
         }
-
-        // Active moving block.
         if (state == State.PLAYING) {
-            drawBlock(canvas, activeLeft, activeScreenY, activeWidth, hueFor(activeLevel))
+            drawBlock(canvas, activeLeft, activeScreenY, activeWidth, hueFor(activeLevel), glowEdge = true)
         }
     }
 
-    private fun drawBlock(canvas: Canvas, left: Float, top: Float, width: Float, color: Int) {
-        fill.color = color
+    private fun drawBlock(canvas: Canvas, left: Float, top: Float, width: Float, color: Int, glowEdge: Boolean) {
         val r = blockH * 0.18f
-        canvas.drawRoundRect(left, top, left + width, top + blockH * 0.92f, r, r, fill)
-        // top highlight
-        fill.color = Color.argb(60, 255, 255, 255)
-        canvas.drawRoundRect(left, top, left + width, top + blockH * 0.30f, r, r, fill)
+        val bottom = top + blockH * 0.92f
+
+        if (glowEdge || perfectFlash > 0f) {
+            glowStroke(canvas, color, blockH * 0.06f) {
+                canvas.drawRoundRect(left, top, left + width, bottom, r, r, it)
+            }
+        }
+
+        fill.maskFilter = null
+        fill.color = color
+        canvas.drawRoundRect(left, top, left + width, bottom, r, r, fill)
+        // Top sheen.
+        fill.color = Color.argb(70, 255, 255, 255)
+        canvas.drawRoundRect(left, top, left + width, top + blockH * 0.28f, r, r, fill)
     }
 
     private fun hueFor(level: Int): Int {
