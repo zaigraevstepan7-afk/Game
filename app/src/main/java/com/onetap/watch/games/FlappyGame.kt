@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Shader
+import com.onetap.watch.Difficulty
 import com.onetap.watch.Games
 import com.onetap.watch.GameView
 import com.onetap.watch.Haptics
@@ -14,7 +15,8 @@ import com.onetap.watch.Palette
  * FLAPPY — tap to flap upward against gravity and thread the gaps between
  * scrolling pillars. One point per pillar cleared.
  */
-class FlappyGame(context: Context) : GameView(context, Games.FLAPPY) {
+class FlappyGame(context: Context, difficulty: Difficulty) :
+    GameView(context, Games.FLAPPY, difficulty) {
 
     override val instructions = "Tap to flap\nthrough the\ngaps"
 
@@ -43,9 +45,9 @@ class FlappyGame(context: Context) : GameView(context, Games.FLAPPY) {
         birdR = radius * 0.075f
         gravity = radius * 4.2f
         flap = radius * 1.55f
-        scrollSpeed = radius * 0.95f
+        scrollSpeed = radius * 0.95f * diff
         pipeW = radius * 0.26f
-        gapH = radius * 0.82f
+        gapH = radius * (1.06f - 0.33f * diff)
         spacing = radius * 1.55f
         topWall = vh * 0.02f
         bottomWall = vh * 0.98f
@@ -60,7 +62,7 @@ class FlappyGame(context: Context) : GameView(context, Games.FLAPPY) {
     override fun reset() {
         birdY = cy
         birdVy = 0f
-        scrollSpeed = radius * 0.95f
+        scrollSpeed = radius * 0.95f * diff
         pipes.clear()
         trail.clear()
         var x = vw + radius * 0.4f

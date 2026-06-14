@@ -1,19 +1,31 @@
 # One-Tap Arcade — OnePlus Watch 4 (Wear OS)
 
-A tiny collection of **four one-tap mini-games** built for the round screen of
-the OnePlus Watch 4 (Wear OS 5). Everything is controlled with a single tap
-anywhere on the display — perfect for a watch.
+A collection of **14 one-tap mini-games** built for the round screen of the
+OnePlus Watch 4 (Wear OS 5). Everything is controlled with a single tap anywhere
+on the display — perfect for a watch. Pick one of three difficulties —
+**ЛЕГКО / СЛОЖНО / НЕВОЗМОЖНО** — which scales the speed and spawn rate of every
+game.
 
 ## Games
 
 | Game | How to play |
 |------|-------------|
-| 🛰 **Orbit** | A dot circles the planet. **Tap to flip your spin** and dodge the spikes growing inward from the rim. Every dodge scores. |
+| 🛰 **Orbit** | A dot circles the planet. **Tap to flip your spin** and dodge the spikes from the rim. |
 | 🐤 **Flappy** | **Tap to flap** upward and thread the gaps between the pillars. |
-| 🧱 **Stack** | A block slides side to side. **Tap to drop it** in line — overhang gets sliced off. Hit dead-centre for a *perfect*. |
-| 🎯 **Reaction** | A pointer sweeps the dial. **Tap the instant it crosses the target.** It shrinks and speeds up every hit. |
+| 🧱 **Stack** | A block slides side to side. **Tap to drop it** in line — overhang gets sliced off. |
+| 🎯 **Reaction** | A pointer sweeps the dial. **Tap the instant it crosses the target.** |
+| 🏃 **Jump** | Endless runner — **tap to hop** over the spikes. |
+| 🔃 **Flip** | **Tap to flip gravity** between floor and ceiling, dodge the blocks. |
+| ↕️ **Switch** | Two lanes — **tap to swap lane** and dodge incoming blocks. |
+| 🚪 **Gates** | **Tap to toggle height** and slip through the open gap in each wall. |
+| 🔦 **Laser** | A beam sweeps the ring — **tap to jump across** and let it pass. |
+| 🎨 **Color** | **Tap to flip the catcher's colour** to match the falling ball. |
+| 🫧 **Pop** | A bubble grows — **tap to pop it** inside the green band before it bursts. |
+| 🏓 **Bounce** | **Tap to move the paddle** under the bouncing ball. |
+| 🛸 **Defend** | A turret spins — **tap to fire** when aimed at an incoming invader. |
+| 〽️ **Zigzag** | **Tap to turn** at each bend and stay on the winding path. |
 
-- High score per game is saved and shown on the menu tile and start card.
+- High score is saved **per game and per difficulty**, shown on each menu card.
 - Haptic feedback on score, new record and game over.
 - **Swipe right** during a game to return to the menu (standard Wear gesture).
 

@@ -3,6 +3,7 @@ package com.onetap.watch.games
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import com.onetap.watch.Difficulty
 import com.onetap.watch.Games
 import com.onetap.watch.GameView
 import com.onetap.watch.Haptics
@@ -17,7 +18,8 @@ import kotlin.math.min
  * Miss completely and it's game over. Nail it dead-centre for a "perfect" that
  * keeps your full width.
  */
-class StackGame(context: Context) : GameView(context, Games.STACK) {
+class StackGame(context: Context, difficulty: Difficulty) :
+    GameView(context, Games.STACK, difficulty) {
 
     override val instructions = "Tap to drop\nthe block in\nline"
 
@@ -36,14 +38,14 @@ class StackGame(context: Context) : GameView(context, Games.STACK) {
     override fun onResize() {
         blockH = radius * 0.20f
         activeScreenY = vh * 0.30f
-        moveSpeed = radius * 1.7f
+        moveSpeed = radius * 1.7f * diff
     }
 
     override fun reset() {
         placed.clear()
         val w = radius * 0.9f
         placed.add(Block(cx - w / 2f, w))
-        moveSpeed = radius * 1.7f
+        moveSpeed = radius * 1.7f * diff
         perfectFlash = 0f
         spawnActive()
     }

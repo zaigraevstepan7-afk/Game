@@ -3,6 +3,7 @@ package com.onetap.watch.games
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Path
+import com.onetap.watch.Difficulty
 import com.onetap.watch.Games
 import com.onetap.watch.GameView
 import com.onetap.watch.Haptics
@@ -17,7 +18,8 @@ import kotlin.math.sin
  * rim at random angles; tap to reverse your spin and dodge them. Every spike
  * you dodge is a point. It speeds up the longer you survive.
  */
-class OrbitGame(context: Context) : GameView(context, Games.ORBIT) {
+class OrbitGame(context: Context, difficulty: Difficulty) :
+    GameView(context, Games.ORBIT, difficulty) {
 
     override val instructions = "Tap to flip\nspin & dodge\nthe spikes"
 
@@ -58,8 +60,8 @@ class OrbitGame(context: Context) : GameView(context, Games.ORBIT) {
 
     override fun update(dt: Float) {
         elapsed += dt
-        angSpeed = 2.0f + elapsed * 0.06f
-        spawnInterval = (1.4f - elapsed * 0.02f).coerceAtLeast(0.55f)
+        angSpeed = (2.0f + elapsed * 0.06f) * diff
+        spawnInterval = ((1.4f - elapsed * 0.02f) / diff).coerceAtLeast(0.4f)
 
         playerAngle = wrap(playerAngle + dir * angSpeed * dt)
         trail.push(cx + cos(playerAngle) * ringR, cy + sin(playerAngle) * ringR)
@@ -95,7 +97,7 @@ class OrbitGame(context: Context) : GameView(context, Games.ORBIT) {
     private fun spawnSpike() {
         val ahead = playerAngle + dir * (0.9f + Math.random().toFloat() * 1.6f)
         val angle = wrap(ahead + (Math.random().toFloat() - 0.5f) * 1.2f)
-        spikes.add(Spike(angle, 0f, 0.55f + elapsed * 0.01f))
+        spikes.add(Spike(angle, 0f, (0.55f + elapsed * 0.01f) * diff))
     }
 
     override fun drawGame(canvas: Canvas) {

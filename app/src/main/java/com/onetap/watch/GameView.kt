@@ -31,12 +31,22 @@ import kotlin.random.Random
  * Subclasses implement the actual game in [reset], [onStart], [update] and
  * [drawGame], and react to a tap during play via [onTapPlaying].
  */
-abstract class GameView(context: Context, val gameId: String) : View(context) {
+abstract class GameView(
+    context: Context,
+    val gameId: String,
+    private val difficulty: Difficulty
+) : View(context) {
 
     protected enum class State { READY, PLAYING, OVER }
 
     protected var state = State.READY
         private set
+
+    /** Difficulty speed/spawn multiplier (0.8 easy, 1.25 hard, 1.7 impossible). */
+    protected val diff = difficulty.factor
+
+    /** High-score key is per game AND per difficulty. */
+    private val scoreKey = "${gameId}_${difficulty.key}"
 
     /** Live geometry, updated on every size change. */
     protected var vw = 0f
@@ -50,7 +60,7 @@ abstract class GameView(context: Context, val gameId: String) : View(context) {
         private set
 
     protected var score = 0
-    protected var best = Prefs.best(context, gameId)
+    protected var best = Prefs.best(context, scoreKey)
     private var newRecord = false
 
     protected val accent = Palette.accent(gameId)
@@ -212,8 +222,8 @@ abstract class GameView(context: Context, val gameId: String) : View(context) {
         if (state != State.PLAYING) return
         state = State.OVER
         flash = 1f
-        newRecord = Prefs.submit(context, gameId, score)
-        best = Prefs.best(context, gameId)
+        newRecord = Prefs.submit(context, scoreKey, score)
+        best = Prefs.best(context, scoreKey)
         if (newRecord) Haptics.pop(context) else Haptics.crash(context)
     }
 
@@ -256,13 +266,18 @@ abstract class GameView(context: Context, val gameId: String) : View(context) {
 
     private fun drawReadyCard(canvas: Canvas) {
         dimBackground(canvas, 140)
-        neonText(canvas, Games.title(gameId), cx, cy - radius * 0.30f, radius * 0.23f, accent)
+        neonText(canvas, Games.title(gameId), cx, cy - radius * 0.40f, radius * 0.21f, accent)
+
+        text.clearShadowLayer()
+        text.color = difficulty.color
+        text.textSize = radius * 0.10f
+        canvas.drawText(difficulty.label, cx, cy - radius * 0.22f, text)
 
         text.maskFilter = null
         text.clearShadowLayer()
         text.color = Palette.TEXT_DIM
-        text.textSize = radius * 0.105f
-        drawMultiline(canvas, instructions, cx, cy - radius * 0.02f, radius * 0.16f)
+        text.textSize = radius * 0.10f
+        drawMultiline(canvas, instructions, cx, cy + radius * 0.0f, radius * 0.15f)
 
         val pulse = 0.5f + 0.5f * sin(time * 3.2f)
         neonText(

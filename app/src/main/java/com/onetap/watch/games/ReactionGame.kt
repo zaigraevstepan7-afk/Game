@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.RectF
+import com.onetap.watch.Difficulty
 import com.onetap.watch.Games
 import com.onetap.watch.GameView
 import com.onetap.watch.Haptics
@@ -16,7 +17,8 @@ import kotlin.math.sin
  * glowing target zone. Each hit moves the target, shrinks the zone and speeds
  * the pointer up. One miss ends the run.
  */
-class ReactionGame(context: Context) : GameView(context, Games.REACTION) {
+class ReactionGame(context: Context, difficulty: Difficulty) :
+    GameView(context, Games.REACTION, difficulty) {
 
     override val instructions = "Tap when the\npointer hits\nthe target"
 
@@ -37,9 +39,9 @@ class ReactionGame(context: Context) : GameView(context, Games.REACTION) {
 
     override fun reset() {
         pointerDeg = 0f
-        sweepSpeed = 150f
+        sweepSpeed = 150f * diff
         dir = 1f
-        targetHalf = 34f
+        targetHalf = (40f / diff).coerceAtMost(48f)
         hitFlash = 0f
         trail.clear()
         placeTarget()

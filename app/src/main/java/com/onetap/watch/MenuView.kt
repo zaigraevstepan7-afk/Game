@@ -12,19 +12,19 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
-import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.sin
 
 /**
- * Launcher menu: a 2x2 grid of glowing neon game tiles sized to fit inside the
- * round watch face. Tapping a tile invokes [onPick] with that game's id.
+ * Launcher menu: a vertically scrollable list of 14 glowing game cards with a
+ * difficulty selector pinned at the top of the list. Tap a card to play; tap the
+ * difficulty bar to cycle ЛЕГКО → СЛОЖНО → НЕВОЗМОЖНО. Scroll by dragging or with
+ * the rotating crown.
  */
-class MenuView(context: Context, private val onPick: (String) -> Unit) : View(context) {
+class MenuView(context: Context, private val onPick: (String, Difficulty) -> Unit) :
+    View(context) {
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Palette.TEXT
@@ -32,177 +32,238 @@ class MenuView(context: Context, private val onPick: (String) -> Unit) : View(co
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     }
 
-    private val tiles = ArrayList<RectF>()
-    private var pressedIndex = -1
-
-    private var cx = 0f
-    private var cy = 0f
     private var radius = 0f
+    private var pad = 0f
+    private var selH = 0f
+    private var itemH = 0f
+    private var gap = 0f
+
+    private var scrollY = 0f
+    private var maxScroll = 0f
+    private var contentH = 0f
+
+    private var selectorRect = RectF()
+    private val cardRects = ArrayList<RectF>()   // content-space rects, index aligns with Games.ALL
+
+    // Touch tracking.
+    private var downX = 0f
+    private var downY = 0f
+    private var downScroll = 0f
+    private var dragging = false
+
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        cx = w / 2f
-        cy = h / 2f
         radius = min(w, h) / 2f
+        val cx = w / 2f
+        val cy = h / 2f
         bgPaint.shader = RadialGradient(
             cx, cy, radius * 1.2f,
             intArrayOf(Color.parseColor("#161D2E"), Palette.BG, Color.rgb(4, 5, 9)),
             floatArrayOf(0f, 0.6f, 1f),
             Shader.TileMode.CLAMP
         )
-        layoutTiles()
+        layoutContent(w.toFloat(), h.toFloat())
+        requestFocus()
     }
 
-    private fun layoutTiles() {
-        tiles.clear()
-        val square = radius * 1.30f
-        val gap = radius * 0.07f
-        val tile = (square - gap) / 2f
-        val originX = cx - square / 2f
-        val originY = cy - square / 2f + radius * 0.10f
-        for (i in 0 until 4) {
-            val col = i % 2
-            val row = i / 2
-            val left = originX + col * (tile + gap)
-            val top = originY + row * (tile + gap)
-            tiles.add(RectF(left, top, left + tile, top + tile))
+    private fun layoutContent(w: Float, h: Float) {
+        pad = w * 0.08f
+        selH = radius * 0.52f
+        itemH = radius * 0.44f
+        gap = radius * 0.11f
+
+        var y = radius * 0.50f          // top padding (room for title)
+        selectorRect = RectF(pad, y, w - pad, y + selH)
+        y += selH + gap * 1.4f
+
+        cardRects.clear()
+        for (i in Games.ALL.indices) {
+            cardRects.add(RectF(pad, y, w - pad, y + itemH))
+            y += itemH + gap
         }
+        contentH = y + radius * 0.30f
+        maxScroll = (contentH - h).coerceAtLeast(0f)
+        scrollY = scrollY.coerceIn(0f, maxScroll)
     }
+
+    // ---- Input ----
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                pressedIndex = tiles.indexOfFirst { it.contains(event.x, event.y) }
-                invalidate()
+                downX = event.x; downY = event.y; downScroll = scrollY; dragging = false
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dy = event.y - downY
+                if (!dragging && kotlin.math.abs(dy) > radius * 0.05f) dragging = true
+                if (dragging) {
+                    scrollY = (downScroll - dy).coerceIn(0f, maxScroll)
+                    invalidate()
+                }
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                val idx = tiles.indexOfFirst { it.contains(event.x, event.y) }
-                if (idx >= 0 && idx == pressedIndex) onPick(Games.ALL[idx])
-                pressedIndex = -1
-                invalidate()
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                pressedIndex = -1
-                invalidate()
+                if (!dragging) handleTap(event.x, event.y + scrollY)
                 return true
             }
         }
         return super.onTouchEvent(event)
     }
 
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_SCROLL) {
+            val delta = -event.getAxisValue(MotionEvent.AXIS_SCROLL) * radius * 0.5f
+            scrollY = (scrollY + delta).coerceIn(0f, maxScroll)
+            invalidate()
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    private fun handleTap(x: Float, contentY: Float) {
+        if (selectorRect.contains(x, contentY)) {
+            cycleDifficulty()
+            invalidate()
+            return
+        }
+        for (i in cardRects.indices) {
+            if (cardRects[i].contains(x, contentY)) {
+                onPick(Games.ALL[i], Prefs.difficulty(context))
+                return
+            }
+        }
+    }
+
+    private fun cycleDifficulty() {
+        val cur = Prefs.difficulty(context)
+        val next = Difficulty.entries[(cur.ordinal + 1) % Difficulty.entries.size]
+        Prefs.setDifficulty(context, next)
+    }
+
+    // ---- Drawing ----
+
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(Palette.BG)
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
-        // Glowing title.
-        neonText(canvas, "ONE-TAP", cx, cy - radius * 0.64f, radius * 0.145f, Palette.TEXT)
+        canvas.save()
+        canvas.translate(0f, -scrollY)
+
+        // Title.
+        val cx = width / 2f
+        neonText(canvas, "ONE-TAP", cx, radius * 0.30f, radius * 0.15f, Palette.TEXT)
         text.clearShadowLayer()
         text.color = Palette.TEXT_DIM
         text.textSize = radius * 0.082f
-        canvas.drawText("pick a game", cx, cy - radius * 0.49f, text)
+        canvas.drawText("14 ИГР • ОДИН ТАП", cx, radius * 0.42f, text)
 
-        for (i in tiles.indices) drawTile(canvas, i, tiles[i])
+        drawSelector(canvas)
+        for (i in cardRects.indices) drawCard(canvas, i, cardRects[i])
+
+        canvas.restore()
+
+        drawScrollHint(canvas)
     }
 
-    private fun drawTile(canvas: Canvas, index: Int, r: RectF) {
+    private fun drawSelector(canvas: Canvas) {
+        val r = selectorRect
+        val d = Prefs.difficulty(context)
+        val rad = r.height() * 0.30f
+
+        fill.maskFilter = null
+        fill.color = Color.parseColor("#0F1622")
+        canvas.drawRoundRect(r, rad, rad, fill)
+        stroke.color = withAlpha(d.color, 130)
+        stroke.strokeWidth = r.width() * 0.012f
+        stroke.maskFilter = BlurMaskFilter(r.width() * 0.012f * 1.8f, BlurMaskFilter.Blur.NORMAL)
+        canvas.drawRoundRect(r, rad, rad, stroke)
+        stroke.maskFilter = null
+        stroke.color = d.color
+        canvas.drawRoundRect(r, rad, rad, stroke)
+
+        text.clearShadowLayer()
+        text.color = Palette.TEXT_DIM
+        text.textSize = r.height() * 0.22f
+        canvas.drawText("СЛОЖНОСТЬ", r.centerX(), r.top + r.height() * 0.34f, text)
+
+        text.color = d.color
+        text.setShadowLayer(r.height() * 0.25f, 0f, 0f, withAlpha(d.color, 180))
+        text.textSize = r.height() * 0.34f
+        canvas.drawText(d.label, r.centerX(), r.top + r.height() * 0.74f, text)
+        text.clearShadowLayer()
+    }
+
+    private fun drawCard(canvas: Canvas, index: Int, r: RectF) {
         val game = Games.ALL[index]
         val accent = Palette.accent(game)
-        val pressed = index == pressedIndex
-        val rad = r.width() * 0.22f
-        val inset = if (pressed) r.width() * 0.03f else 0f
-        val l = r.left + inset; val t = r.top + inset
-        val rr = r.right - inset; val bb = r.bottom - inset
+        val rad = r.height() * 0.30f
 
-        // Card body.
         fill.maskFilter = null
-        fill.color = if (pressed) Palette.BG_SOFT else Color.parseColor("#0F1622")
-        canvas.drawRoundRect(l, t, rr, bb, rad, rad, fill)
+        fill.color = Color.parseColor("#0F1622")
+        canvas.drawRoundRect(r, rad, rad, fill)
 
-        // Glowing neon border (blurred pass + crisp pass).
-        val bw = r.width() * (if (pressed) 0.05f else 0.035f)
+        val bw = r.height() * 0.05f
         stroke.color = withAlpha(accent, 120)
-        stroke.strokeWidth = bw * 2.2f
+        stroke.strokeWidth = bw * 2.0f
         stroke.maskFilter = BlurMaskFilter(bw * 1.8f, BlurMaskFilter.Blur.NORMAL)
-        canvas.drawRoundRect(l, t, rr, bb, rad, rad, stroke)
+        canvas.drawRoundRect(r, rad, rad, stroke)
         stroke.maskFilter = null
         stroke.color = accent
         stroke.strokeWidth = bw
-        canvas.drawRoundRect(l, t, rr, bb, rad, rad, stroke)
+        canvas.drawRoundRect(r, rad, rad, stroke)
 
-        // Glyph + label.
-        val gx = r.centerX()
-        val gy = r.centerY() - r.height() * 0.08f
-        drawGlyph(canvas, game, accent, gx, gy, r.width() * 0.20f)
-
-        text.maskFilter = null
-        text.color = Palette.TEXT
-        text.setShadowLayer(r.width() * 0.06f, 0f, 0f, withAlpha(accent, 160))
-        text.textSize = r.width() * 0.135f
-        canvas.drawText(Games.title(game), gx, r.bottom - r.height() * 0.20f, text)
+        // Letter badge.
+        val badge = r.height() * 0.62f
+        val bx = r.left + r.height() * 0.20f
+        val by = r.centerY() - badge / 2f
+        val bRect = RectF(bx, by, bx + badge, by + badge)
+        fill.color = withAlpha(accent, 45)
+        canvas.drawRoundRect(bRect, badge * 0.28f, badge * 0.28f, fill)
         text.clearShadowLayer()
+        text.color = accent
+        text.textSize = badge * 0.6f
+        canvas.drawText(Games.title(game).substring(0, 1), bRect.centerX(), bRect.centerY() + badge * 0.22f, text)
 
-        val best = Prefs.best(context, game)
-        if (best > 0) {
-            text.color = Palette.TEXT_DIM
-            text.textSize = r.width() * 0.10f
-            canvas.drawText("★ $best", gx, r.bottom - r.height() * 0.06f, text)
+        // Title + best score.
+        text.textAlign = Paint.Align.LEFT
+        text.color = Palette.TEXT
+        text.textSize = r.height() * 0.30f
+        val tx = bx + badge + r.height() * 0.18f
+        canvas.drawText(Games.title(game), tx, r.centerY() - r.height() * 0.04f, text)
+
+        val best = Prefs.best(context, "${game}_${Prefs.difficulty(context).key}")
+        text.color = Palette.TEXT_DIM
+        text.textSize = r.height() * 0.18f
+        canvas.drawText(if (best > 0) "★ $best" else "—", tx, r.centerY() + r.height() * 0.26f, text)
+        text.textAlign = Paint.Align.CENTER
+    }
+
+    private fun drawScrollHint(canvas: Canvas) {
+        // Small fade chevrons hinting more content above/below.
+        val cx = width / 2f
+        text.clearShadowLayer()
+        text.textSize = radius * 0.12f
+        if (scrollY < maxScroll - 1f) {
+            text.color = withAlpha(Palette.TEXT_DIM, 160)
+            canvas.drawText("⌄", cx, height - radius * 0.05f, text)
         }
     }
 
     private fun neonText(canvas: Canvas, s: String, x: Float, y: Float, size: Float, color: Int) {
         text.maskFilter = null
+        text.textAlign = Paint.Align.CENTER
         text.textSize = size
         text.color = color
         text.setShadowLayer(size * 0.5f, 0f, 0f, withAlpha(color, 200))
         canvas.drawText(s, x, y, text)
         text.clearShadowLayer()
-    }
-
-    /** A tiny iconic glyph per game, with a soft glow. */
-    private fun drawGlyph(canvas: Canvas, game: String, color: Int, x: Float, y: Float, s: Float) {
-        glyph.color = color
-        glyph.setShadowLayer(s * 0.4f, 0f, 0f, withAlpha(color, 180))
-        when (game) {
-            Games.ORBIT -> {
-                glyph.style = Paint.Style.STROKE
-                glyph.strokeWidth = s * 0.16f
-                canvas.drawCircle(x, y, s, glyph)
-                glyph.style = Paint.Style.FILL
-                canvas.drawCircle(x + s, y, s * 0.32f, glyph)
-                glyph.clearShadowLayer()
-                glyph.color = Palette.PURPLE
-                canvas.drawCircle(x, y, s * 0.32f, glyph)
-            }
-            Games.FLAPPY -> {
-                glyph.style = Paint.Style.FILL
-                canvas.drawCircle(x, y, s * 0.7f, glyph)
-                glyph.clearShadowLayer()
-                glyph.color = Palette.ORANGE
-                canvas.drawCircle(x + s * 0.6f, y, s * 0.25f, glyph)
-                glyph.color = Palette.BG
-                canvas.drawCircle(x + s * 0.2f, y - s * 0.25f, s * 0.16f, glyph)
-            }
-            Games.STACK -> {
-                glyph.style = Paint.Style.FILL
-                val bw = s * 1.6f
-                canvas.drawRect(x - bw / 2, y + s * 0.35f, x + bw / 2, y + s * 0.75f, glyph)
-                canvas.drawRect(x - bw / 2.4f, y - s * 0.1f, x + bw / 2.4f, y + s * 0.30f, glyph)
-                canvas.drawRect(x - bw / 3.2f, y - s * 0.55f, x + bw / 3.2f, y - s * 0.15f, glyph)
-            }
-            Games.REACTION -> {
-                glyph.style = Paint.Style.STROKE
-                glyph.strokeWidth = s * 0.16f
-                canvas.drawCircle(x, y, s, glyph)
-                glyph.strokeWidth = s * 0.14f
-                glyph.color = Palette.TEXT
-                val a = Math.toRadians(-50.0)
-                canvas.drawLine(x, y, x + (cos(a) * s).toFloat(), y + (sin(a) * s).toFloat(), glyph)
-            }
-        }
-        glyph.clearShadowLayer()
     }
 
     private fun withAlpha(color: Int, a: Int): Int =
