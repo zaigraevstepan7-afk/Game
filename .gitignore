@@ -4,6 +4,11 @@ build/
 app/build/
 local.properties
 
+# Release signing — never commit these
+keystore.properties
+*.jks
+*.keystore
+
 # Android Studio / IntelliJ
 .idea/
 *.iml

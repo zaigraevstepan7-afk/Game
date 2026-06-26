@@ -32,11 +32,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".GameActivity"
-            android:exported="false"
-            android:theme="@style/AppTheme" />
-
     </application>
 
 </manifest>

@@ -1,29 +1,35 @@
 package com.onetap.watch
 
 import android.app.Activity
-import android.content.Intent
 import android.os.Bundle
+import androidx.wear.widget.SwipeDismissFrameLayout
 
-/** Launcher screen — shows the scrollable game list + difficulty selector. */
+/** Single-screen launcher hosting the Neon Bird game. */
 class MainActivity : Activity() {
 
-    private lateinit var menu: MenuView
+    private lateinit var game: FlappyView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        menu = MenuView(this) { gameId, difficulty ->
-            startActivity(
-                Intent(this, GameActivity::class.java)
-                    .putExtra(GameActivity.EXTRA_GAME, gameId)
-                    .putExtra(GameActivity.EXTRA_DIFFICULTY, difficulty.key)
-            )
+        game = FlappyView(this)
+        val swipe = SwipeDismissFrameLayout(this).apply {
+            addCallback(object : SwipeDismissFrameLayout.Callback() {
+                override fun onDismissed(layout: SwipeDismissFrameLayout) {
+                    finish()
+                }
+            })
+            addView(game)
         }
-        setContentView(menu)
+        setContentView(swipe)
     }
 
     override fun onResume() {
         super.onResume()
-        // Refresh best scores that may have changed while playing.
-        menu.invalidate()
+        game.resumeLoop()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        game.pauseLoop()
     }
 }
